@@ -115,17 +115,12 @@
         accent-color: #007bff;
         cursor: pointer;
       }
-    /* Row state fading */
-    tr.engaged {
-      opacity: 0.65;
-    }
-
+    /* Row state fading - only when BOTH engaged AND paid */
     tr.paid {
       opacity: 0.35;
     }
 
     /* Keep hover readable */
-    tr.engaged:hover,
     tr.paid:hover {
       opacity: 1;
     }
@@ -139,14 +134,38 @@
   <body>
     {% block content %}{% endblock %}
     <script>
-      async function toggleStatus(weekId, playerId, field, checked) {
+      async function toggleStatus(weekId, playerId, field, checked, checkboxElement) {
         const form = new FormData();
         form.append("week_id", weekId);
         form.append("player_id", playerId);
         form.append("field", field);
         form.append("value", checked ? "true" : "false");
 
-        await fetch("/status/toggle", { method: "POST", body: form });
+        try {
+          const response = await fetch("/status/toggle", { method: "POST", body: form });
+
+          if (response.ok) {
+            // Update UI immediately: find the row and update the "paid" class
+            const row = checkboxElement.closest('tr');
+            const engagedCheckbox = row.querySelector('.engaged-checkbox');
+            const paidCheckbox = row.querySelector('.paid-checkbox');
+
+            // Only apply "paid" class if BOTH checkboxes are checked
+            if (engagedCheckbox.checked && paidCheckbox.checked) {
+              row.classList.add('paid');
+            } else {
+              row.classList.remove('paid');
+            }
+          } else {
+            // Revert checkbox on error
+            checkboxElement.checked = !checked;
+            console.error('Failed to update status');
+          }
+        } catch (error) {
+          // Revert checkbox on network error
+          checkboxElement.checked = !checked;
+          console.error('Network error:', error);
+        }
       }
     </script>
   </body>

@@ -7,6 +7,21 @@
       <div class="sub">Week of {{ current_week }} - Settlement Summary</div>
     </div>
     <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+      <form method="get" style="margin: 0;">
+        <select name="week" onchange="this.form.submit()" style="
+          padding: 6px 10px;
+          background: var(--card);
+          border: 1px solid var(--border);
+          border-radius: 8px;
+          color: var(--text);
+          font-size: 13px;
+          cursor: pointer;
+        ">
+          {% for w in all_weeks %}
+            <option value="{{ w }}" {% if w == current_week %}selected{% endif %}>{{ w }}</option>
+          {% endfor %}
+        </select>
+      </form>
       <div class="pill">
         Book total: <b>{{ "{:,.2f}".format(book_total) }}</b>
       </div>
@@ -96,7 +111,7 @@
       <button onclick="toggleBetslipForm()" id="addSlipBtn" style="
         padding: 6px 12px;
         background: var(--blue);
-        color: #000;
+        color: #ffffff;
         border: none;
         border-radius: 8px;
         font-size: 12px;
@@ -328,7 +343,7 @@
         </thead>
         <tbody>
         {% for p in a.players %}
-            <tr class="{% if p.paid %}paid{% elif p.engaged %}engaged{% endif %}">
+            <tr class="{% if p.paid and p.engaged %}paid{% endif %}" data-player-id="{{ p.player_id }}">
             <td>
                 <b>{{ p.display_name }}</b>
                 <div class="muted" style="font-size:12px;">{{ p.player_id }}</div>
@@ -348,14 +363,16 @@
 
             <td class="center tiny">
                 <input type="checkbox"
+                    class="engaged-checkbox"
                     {% if p.engaged %}checked{% endif %}
-                    onchange="toggleStatus('{{ p.week_id }}','{{ p.player_id }}','engaged', this.checked)">
+                    onchange="toggleStatus('{{ p.week_id }}','{{ p.player_id }}','engaged', this.checked, this)">
             </td>
 
             <td class="center tiny">
                 <input type="checkbox"
+                    class="paid-checkbox"
                     {% if p.paid %}checked{% endif %}
-                    onchange="toggleStatus('{{ p.week_id }}','{{ p.player_id }}','paid', this.checked)">
+                    onchange="toggleStatus('{{ p.week_id }}','{{ p.player_id }}','paid', this.checked, this)">
             </td>
             </tr>
         {% endfor %}
@@ -373,7 +390,7 @@
 {% if split_info and split_info.kevin_bubble %}
 <div class="card" style="margin-top: 12px; background: rgba(255, 159, 10, 0.08); border: 1px solid rgba(255, 159, 10, 0.2);">
   <div style="font-weight: 600; margin-bottom: 8px; font-size: 13px;">Kevin Bubble Status</div>
-  <div style="white-space: pre-line; line-height: 1.5; color: rgba(255,255,255,0.85); font-size: 12px;">{{ split_info.kevin_bubble }}</div>
+  <div style="white-space: pre-line; line-height: 1.5; color: var(--text); font-size: 12px;">{{ split_info.kevin_bubble }}</div>
 </div>
 {% endif %}
 
