@@ -48,10 +48,18 @@ def calculate_split_percentages(agents: dict, book_total: float) -> dict:
     # Identify dominant winner (> 75% of winnings when week > $1K)
     dominant_winner = None
     if book_total > 1000:
+        # Calculate total POSITIVE winnings (sum of all positive net values)
+        total_positive_winnings = sum(
+            float(data.get("net", 0))
+            for data in agents.values()
+            if float(data.get("net", 0)) > 0
+        )
+
+        # Check if any agent has > 75% of the positive winnings
         for name, data in agents.items():
             net = float(data.get("net", 0))
-            # Dominant winner has > 75% of the positive winnings
-            if net > 0 and net > (book_total * 0.75):
+            # Dominant winner has > 75% of the positive winnings (not book_total)
+            if net > 0 and total_positive_winnings > 0 and net > (total_positive_winnings * 0.75):
                 dominant_winner = name
                 break
 
