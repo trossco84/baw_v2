@@ -18,12 +18,25 @@ def normalize_week_amount(x):
 def infer_week_id(df: pd.DataFrame) -> str:
     """
     Infer the Monday date from a column like 'Mon (12/15)'
+    Handles year transitions: if month is December and today is January,
+    use previous year. If month is January and today is December, use next year.
     """
     for col in df.columns:
         if col.startswith("Mon ("):
             mmdd = col.split("(")[1].split(")")[0]  # 12/15
             month, day = map(int, mmdd.split("/"))
-            year = date.today().year
+
+            today = date.today()
+            year = today.year
+
+            # Handle year transitions
+            if month == 12 and today.month == 1:
+                # December date uploaded in January = previous year
+                year = year - 1
+            elif month == 1 and today.month == 12:
+                # January date uploaded in December = next year
+                year = year + 1
+
             return str(date(year, month, day))
     raise ValueError("Could not infer week_id from columns")
 

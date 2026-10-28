@@ -21,6 +21,7 @@
             <option value="{{ w }}" {% if w == current_week %}selected{% endif %}>{{ w }}</option>
           {% endfor %}
         </select>
+        {% if selected_agent %}<input type="hidden" name="agent" value="{{ selected_agent }}">{% endif %}
       </form>
       <div class="pill">
         Book total: <b>{{ "{:,.2f}".format(book_total) }}</b>
@@ -324,6 +325,7 @@
           <option value="{{ name }}" {% if name == selected_agent %}selected{% endif %}>{{ name }}</option>
         {% endfor %}
       </select>
+      {% if current_week %}<input type="hidden" name="week" value="{{ current_week }}">{% endif %}
     </form>
   </div>
 

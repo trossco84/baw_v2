@@ -2,11 +2,10 @@ import os
 import psycopg2
 import tempfile
 from pathlib import Path
-from fastapi import FastAPI, Request, Depends, Query, Form, File, UploadFile, HTTPException
+from fastapi import FastAPI, Request, Query, Form, File, UploadFile, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
-from app.auth import basic_auth
 from app.models import (
     Agent, AgentCreate, AgentUpdate,
     Player, PlayerCreate, PlayerUpdate,
@@ -26,14 +25,17 @@ def get_db():
     return psycopg2.connect(os.getenv("DATABASE_URL"))
 
 @app.get("/", response_class=HTMLResponse)
-def dashboard(request: Request, agent: str | None = Query(default=None), user=Depends(basic_auth)):
+def dashboard(request: Request, agent: str | None = Query(default=None), week: str | None = Query(default=None)):
     conn = get_db()
     cur = conn.cursor()
 
-    # Get the most recent week
-    cur.execute("SELECT week_id FROM weeks ORDER BY week_id DESC LIMIT 1")
-    week_result = cur.fetchone()
-    current_week = week_result[0] if week_result else None
+    # Get all available weeks for selector
+    cur.execute("SELECT week_id FROM weeks ORDER BY week_id DESC")
+    # week_id is a DATE column; stringify so it compares with the ?week= query param
+    all_weeks = [str(row[0]) for row in cur.fetchall()]
+
+    # Use selected week or default to most recent
+    current_week = week if week in all_weeks else (all_weeks[0] if all_weeks else None)
 
     # Aggregate weekly_raw + manual_slips for CURRENT WEEK ONLY
     # Updated for v2 schema: use player_instances instead of players
@@ -113,6 +115,7 @@ def dashboard(request: Request, agent: str | None = Query(default=None), user=De
             "transfers": transfers,
             "slips": slips,
             "current_week": current_week,
+            "all_weeks": all_weeks,
             "all_players": all_players,
             "split_info": split_info,
         },
@@ -124,7 +127,6 @@ def toggle_status(
     player_id: str = Form(...),
     field: str = Form(...),
     value: str = Form(...),
-    user=Depends(basic_auth),
 ):
     if field not in ("engaged", "paid"):
         return {"ok": False, "error": "Invalid field"}
@@ -134,11 +136,15 @@ def toggle_status(
     conn = get_db()
     cur = conn.cursor()
 
-    # v2 schema: Get player_instance_id for current player
+    # v2 schema: Prefer the player_instance that has data for this week (so past
+    # weeks resolve correctly after reassignment), else fall back to current
     cur.execute("""
-        SELECT id FROM player_instances
-        WHERE player_id = %s AND is_current = true
-    """, (player_id,))
+        SELECT pi.id FROM player_instances pi
+        LEFT JOIN weekly_raw wr ON wr.player_instance_id = pi.id AND wr.week_id = %s
+        WHERE pi.player_id = %s
+        ORDER BY (wr.player_instance_id IS NOT NULL) DESC, pi.is_current DESC
+        LIMIT 1
+    """, (week_id, player_id))
     result = cur.fetchone()
     if not result:
         conn.close()
@@ -167,12 +173,6 @@ def health_check():
     """Public health check endpoint for monitoring (no auth required)"""
     return {"status": "ok", "service": "baw-v2"}
 
-@app.get("/health/auth-config")
-def auth_config(user=Depends(basic_auth)):
-    return {
-        "ADMIN_PASSWORD_set": bool(os.getenv("ADMIN_PASSWORD")),
-        "ADMIN_SITE_PASSWORD_set": bool(os.getenv("ADMIN_SITE_PASSWORD")),
-    }
 
 
 # ============================================================================
@@ -180,19 +180,19 @@ def auth_config(user=Depends(basic_auth)):
 # ============================================================================
 
 @app.get("/upload", response_class=HTMLResponse)
-def upload_page(request: Request, user=Depends(basic_auth)):
+def upload_page(request: Request):
     """Render the upload page"""
     return templates.TemplateResponse("upload.html", {"request": request})
 
 
 @app.get("/manage", response_class=HTMLResponse)
-def manage_page(request: Request, user=Depends(basic_auth)):
+def manage_page(request: Request):
     """Render the player/agent management page"""
     return templates.TemplateResponse("manage.html", {"request": request})
 
 
 @app.get("/stats", response_class=HTMLResponse)
-def stats_page(request: Request, agent: str | None = Query(default=None), user=Depends(basic_auth)):
+def stats_page(request: Request, agent: str | None = Query(default=None)):
     """Render the agent statistics page (baseball card style)"""
     conn = get_db()
     cur = conn.cursor()
@@ -355,8 +355,7 @@ def stats_page(request: Request, agent: str | None = Query(default=None), user=D
 
 @app.post("/upload/weekly")
 async def upload_weekly_excel(
-    file: UploadFile = File(...),
-    user=Depends(basic_auth)
+    file: UploadFile = File(...)
 ) -> UploadResponse:
     """Upload and process weekly Excel export"""
 
@@ -458,7 +457,7 @@ async def upload_weekly_excel(
 # ============================================================================
 
 @app.get("/players")
-def list_players(user=Depends(basic_auth)):
+def list_players():
     """List all current players (v2 schema: only is_current=true)"""
     conn = get_db()
     cur = conn.cursor()
@@ -479,7 +478,7 @@ def list_players(user=Depends(basic_auth)):
 
 
 @app.post("/players", response_model=Player)
-def create_player(player: PlayerCreate, user=Depends(basic_auth)):
+def create_player(player: PlayerCreate):
     """Create a new player (v2 schema: creates player_instance)"""
     conn = get_db()
     cur = conn.cursor()
@@ -518,7 +517,7 @@ def create_player(player: PlayerCreate, user=Depends(basic_auth)):
 
 
 @app.put("/players/{player_id}")
-def update_player(player_id: str, player: PlayerUpdate, user=Depends(basic_auth)):
+def update_player(player_id: str, player: PlayerUpdate):
     """Update a player (v2 schema: updates current player_instance)"""
     conn = get_db()
     cur = conn.cursor()
@@ -568,7 +567,7 @@ def update_player(player_id: str, player: PlayerUpdate, user=Depends(basic_auth)
 
 
 @app.delete("/players/{player_id}")
-def delete_player(player_id: str, user=Depends(basic_auth)):
+def delete_player(player_id: str):
     """Delete a player (v2 schema: marks current player_instance as not current)"""
     conn = get_db()
     cur = conn.cursor()
@@ -596,7 +595,7 @@ def delete_player(player_id: str, user=Depends(basic_auth)):
 # ============================================================================
 
 @app.get("/agents")
-def list_agents(user=Depends(basic_auth)):
+def list_agents():
     """List all agents"""
     conn = get_db()
     cur = conn.cursor()
@@ -611,7 +610,7 @@ def list_agents(user=Depends(basic_auth)):
 
 
 @app.post("/agents", response_model=Agent)
-def create_agent(agent: AgentCreate, user=Depends(basic_auth)):
+def create_agent(agent: AgentCreate):
     """Create a new agent"""
     conn = get_db()
     cur = conn.cursor()
@@ -636,7 +635,7 @@ def create_agent(agent: AgentCreate, user=Depends(basic_auth)):
 
 
 @app.put("/agents/{agent_id}")
-def update_agent(agent_id: int, agent: AgentUpdate, user=Depends(basic_auth)):
+def update_agent(agent_id: int, agent: AgentUpdate):
     """Update an agent"""
     conn = get_db()
     cur = conn.cursor()
@@ -665,7 +664,7 @@ def update_agent(agent_id: int, agent: AgentUpdate, user=Depends(basic_auth)):
 
 
 @app.delete("/agents/{agent_id}")
-def delete_agent(agent_id: int, user=Depends(basic_auth)):
+def delete_agent(agent_id: int):
     """Delete an agent (v2 schema: checks current player_instances)"""
     conn = get_db()
     cur = conn.cursor()
@@ -701,7 +700,7 @@ def delete_agent(agent_id: int, user=Depends(basic_auth)):
 # ============================================================================
 
 @app.get("/slips/{week_id}")
-def list_slips(week_id: str, user=Depends(basic_auth)):
+def list_slips(week_id: str):
     """List all manual slips for a week (v2 schema: uses player_instances)"""
     conn = get_db()
     cur = conn.cursor()
@@ -724,7 +723,7 @@ def list_slips(week_id: str, user=Depends(basic_auth)):
 
 
 @app.post("/slips", response_model=ManualSlip)
-def create_slip(slip: ManualSlipCreate, user=Depends(basic_auth)):
+def create_slip(slip: ManualSlipCreate):
     """Add a manual betslip (v2 schema: converts player_id to player_instance_id)"""
     conn = get_db()
     cur = conn.cursor()
@@ -775,7 +774,7 @@ def create_slip(slip: ManualSlipCreate, user=Depends(basic_auth)):
 
 
 @app.delete("/slips/{slip_id}")
-def delete_slip(slip_id: int, user=Depends(basic_auth)):
+def delete_slip(slip_id: int):
     """Delete a manual betslip"""
     conn = get_db()
     cur = conn.cursor()
