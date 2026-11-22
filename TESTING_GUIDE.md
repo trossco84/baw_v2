@@ -54,43 +54,7 @@ Expected output: `Results: 8 passed, 0 failed`
 
 ---
 
-### Scenario 4: Test Kevin Bubble (Below Threshold)
-
-**Setup:**
-1. Ensure Kevin (pyr109) exists as a player
-2. Set Kevin's weekly amount to something < $100 (e.g., $75)
-3. Check database for existing balance
-
-**Expected Result:**
-- Kevin's amount added to running balance
-- Kevin's weekly amount set to $0 in calculations
-- UI shows orange "Kevin bubble" card
-- Database `kevin_balance` table updated
-
-**Verify:**
-```sql
-SELECT * FROM kevin_balance
-WHERE player_instance_id = (
-  SELECT id FROM player_instances WHERE player_id = 'pyr109' AND is_current = true
-);
-```
-
----
-
-### Scenario 5: Test Kevin Bubble (Exceeds Threshold)
-
-**Setup:**
-1. Set Kevin's previous balance to $50 (manually update DB)
-2. Set Kevin's weekly amount to $100 (total = $150)
-
-**Expected Result:**
-- Full $100 applied to settlement
-- Running balance reset to $0
-- UI shows orange card explaining threshold exceeded
-
----
-
-### Scenario 6: Test Even Split (Default)
+### Scenario 4: Test Even Split (Default)
 
 **Setup:**
 1. Create week with no special conditions
@@ -105,18 +69,6 @@ WHERE player_instance_id = (
 ---
 
 ## Database Verification Queries
-
-### Check Kevin's Balance
-```sql
-SELECT
-  kb.current_balance,
-  kb.updated_at,
-  pi.player_id,
-  pi.display_name
-FROM kevin_balance kb
-JOIN player_instances pi ON pi.id = kb.player_instance_id
-WHERE pi.player_id = 'pyr109';
-```
 
 ### Check Current Week Player Counts
 ```sql
@@ -158,13 +110,6 @@ print(splits)
 2. Does the low exposure agent have < 5 players AND < $500?
 3. Are there exactly 3 agents? (Rules only apply with 3 agents)
 
-### Issue: Kevin bubble not working
-
-**Check:**
-1. Does Kevin exist as `pyr109` with `is_current = true`?
-2. Does `kevin_balance` table have a row for Kevin?
-3. Is the database connection being passed to `compute_dashboard()`?
-
 ### Issue: Wrong explanation showing
 
 **Check:**
@@ -181,8 +126,6 @@ Before deploying:
 - [ ] Test low exposure in UI
 - [ ] Test dominant winner in UI
 - [ ] Test combined rule in UI
-- [ ] Test Kevin bubble (below threshold)
-- [ ] Test Kevin bubble (exceeds threshold)
 - [ ] Verify split percentages show correctly on agent cards
 - [ ] Verify explanation cards appear with correct colors
 - [ ] Verify settlement transfers calculate correctly
@@ -191,7 +134,6 @@ Before deploying:
 ## Performance Notes
 
 - Split calculation is O(n) where n = number of agents (always 3)
-- Kevin bubble logic requires one DB read and one DB write per dashboard load
 - All calculations happen in-memory after data fetch
 - No impact on page load time (< 1ms for split calculations)
 
@@ -202,7 +144,6 @@ Before deploying:
 ✓ Exactly 5 players (no penalty - even split)
 ✓ Exactly $500 total (no penalty - even split)
 ✓ Exactly $1,000 book total (no dominant winner bonus)
-✓ Kevin doesn't exist (bubble logic silently skipped)
 ✓ Multiple low exposure agents (each gets 20%)
 ✓ Dominant winner IS the low exposure agent (combined rule not applied)
 
@@ -226,9 +167,6 @@ Before deploying:
 
 3. **Verify database state:**
    ```bash
-   # Check kevin_balance table
-   psql $DATABASE_URL -c "SELECT * FROM kevin_balance;"
-
    # Check player counts
    psql $DATABASE_URL -c "SELECT a.name, COUNT(*) FROM player_instances pi JOIN agents a ON a.id = pi.agent_id WHERE pi.is_current = true GROUP BY a.name;"
    ```
@@ -241,4 +179,3 @@ Once all tests pass:
 2. Test with real historical data
 3. Verify UI displays correctly in all browsers
 4. Document any agent name changes needed
-5. Consider adding admin panel to view/modify Kevin's balance manually

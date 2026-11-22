@@ -49,7 +49,7 @@ cols = [c[0] for c in cur.description]
 rows = [dict(zip(cols, r)) for r in cur.fetchall()]
 
 # Run compute
-agents, book_total, avg_final_balance, transfers, split_info = compute_dashboard(rows, conn)
+agents, book_total, avg_final_balance, transfers, split_info = compute_dashboard(rows)
 
 print("=== RAW DATABASE (Sample) ===")
 cur.execute('''

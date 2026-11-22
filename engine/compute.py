@@ -6,25 +6,16 @@ from engine.split_rules import (
 )
 
 
-def compute_dashboard(rows, conn=None):
+def compute_dashboard(rows):
     """
     Compute dashboard data with advanced split rules.
 
     Args:
         rows: list of player dicts with week_amount, player_id, agent, etc.
-        conn: optional database connection for Kevin bubble logic
 
     Returns:
         tuple: (agents, book_total, final_balance, transfers, split_info)
     """
-
-    # Apply Kevin bubble logic if we have a database connection
-    kevin_explanation = ""
-    if conn:
-        from engine.kevin_logic import apply_kevin_bubble_logic
-        cur = conn.cursor()
-        rows, kevin_explanation = apply_kevin_bubble_logic(cur, rows)
-        cur.close()
 
     agents = {}
     book_total = 0.0
@@ -90,7 +81,6 @@ def compute_dashboard(rows, conn=None):
     # Create split_info dict for template
     split_info = {
         "explanation": split_explanation,
-        "kevin_bubble": kevin_explanation,
         "splits": splits,
     }
 

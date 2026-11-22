@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Test script for all split calculation and Kevin bubble logic.
+Test script for all split calculation logic.
 This script tests the business rules without hitting the database.
 """
 

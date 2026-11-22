@@ -95,8 +95,7 @@ def dashboard(request: Request, agent: str | None = Query(default=None), week: s
     player_cols = [c[0] for c in cur.description]
     all_players = [dict(zip(player_cols, r)) for r in cur.fetchall()]
 
-    # Compute dashboard with connection (for Kevin bubble logic)
-    agents, book_total, final_balance, transfers, split_info = compute_dashboard(rows, conn)
+    agents, book_total, final_balance, transfers, split_info = compute_dashboard(rows)
 
     conn.close()
 
