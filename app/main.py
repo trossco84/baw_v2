@@ -40,30 +40,36 @@ def dashboard(request: Request, agent: str | None = Query(default=None), week: s
     # Aggregate weekly_raw + manual_slips for CURRENT WEEK ONLY
     # Updated for v2 schema: use player_instances instead of players
     # Filter out Dro from calculations (only show Gabe, Trev, Orso)
+    # Players come from weekly_raw OR manual_slips, so a slip for a player with
+    # no scraped row this week still counts instead of being silently dropped
     cur.execute("""
             select
-            w.week_id,
+            k.week_id,
             pi.player_id,
             pi.display_name,
             a.name as agent,
             coalesce(wr.week_amount, 0) + coalesce(slips.total_adjustment, 0) as week_amount,
             coalesce(s.engaged, false) as engaged,
             coalesce(s.paid, false) as paid
-            from weekly_raw wr
-            join player_instances pi on pi.id = wr.player_instance_id
+            from (
+                select week_id, player_instance_id from weekly_raw where week_id = %(week)s
+                union
+                select week_id, player_instance_id from manual_slips where week_id = %(week)s
+            ) k
+            join player_instances pi on pi.id = k.player_instance_id
             join agents a on a.id = pi.agent_id
-            join weeks w on w.week_id = wr.week_id
+            left join weekly_raw wr
+                on wr.week_id = k.week_id and wr.player_instance_id = k.player_instance_id
             left join weekly_player_status s
-                on s.week_id = wr.week_id and s.player_instance_id = wr.player_instance_id
+                on s.week_id = k.week_id and s.player_instance_id = k.player_instance_id
             left join (
                 select week_id, player_instance_id, sum(amount) as total_adjustment
                 from manual_slips
                 group by week_id, player_instance_id
-            ) slips on slips.week_id = wr.week_id and slips.player_instance_id = wr.player_instance_id
-            where w.week_id = %s
-              and a.name != 'Dro'
+            ) slips on slips.week_id = k.week_id and slips.player_instance_id = k.player_instance_id
+            where a.name != 'Dro'
             order by a.name, pi.player_id
-    """, (current_week,) if current_week else (None,))
+    """, {"week": current_week})
     cols = [c[0] for c in cur.description]
     rows = [dict(zip(cols, r)) for r in cur.fetchall()]
 

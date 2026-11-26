@@ -269,6 +269,11 @@
   async function submitBetslip(event) {
     event.preventDefault();
 
+    // Block double-clicks from creating duplicate slips
+    const submitBtn = event.target.querySelector('button[type="submit"]');
+    if (submitBtn.disabled) return;
+    submitBtn.disabled = true;
+
     const playerId = document.getElementById('slipPlayer').value;
     const amount = parseFloat(document.getElementById('slipAmount').value);
     const note = document.getElementById('slipNote').value || null;
@@ -291,9 +296,11 @@
       } else {
         const error = await response.json();
         alert(`Error: ${error.detail}`);
+        submitBtn.disabled = false;
       }
     } catch (error) {
       alert(`Network error: ${error.message}`);
+      submitBtn.disabled = false;
     }
   }
 
